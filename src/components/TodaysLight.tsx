@@ -1,27 +1,31 @@
 import { motion } from 'framer-motion';
 import { RefreshCw, Heart } from 'lucide-react';
 import { useState, useEffect } from 'react';
-import { getTodayVerse, getRandomVerse, reflectionPrompts } from '../../lib/data';
+import { reflectionPrompts } from '../../lib/data';
 import { useBookmarks } from '../hooks/useBookmarks';
+import { useScripture, VerseWithCategory } from '../context/ScriptureContext';
 
 export default function TodaysLight() {
-  const [verse, setVerse] = useState(getTodayVerse());
+  const { todayVerse, randomVerse } = useScripture();
+  const [picked, setPicked] = useState<VerseWithCategory | null>(null);
+  const verse = picked ?? todayVerse;
   const [reflection, setReflection] = useState('');
   const { isBookmarked, toggleBookmark } = useBookmarks();
 
   useEffect(() => {
     setReflection(reflectionPrompts[Math.floor(Math.random() * reflectionPrompts.length)]);
-  }, [verse]);
+  }, [verse?.text]);
+
+  if (!verse) return null;
 
   const handleNewVerse = () => {
-    const newVerse = getRandomVerse();
-    setVerse(newVerse);
+    setPicked(randomVerse(verse));
   };
 
   const bookmarked = isBookmarked(verse, verse.category);
 
   return (
-    <section className="py-20 px-4">
+    <section className="py-12 sm:py-20 px-0 sm:px-4">
       <div className="max-w-4xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -46,7 +50,7 @@ export default function TodaysLight() {
           <div className="absolute inset-0 bg-gradient-to-br from-amber-200/30 via-orange-200/20 to-transparent blur-3xl -z-10" />
 
           {/* Verse Card */}
-          <div className="relative bg-white/80 backdrop-blur-sm rounded-3xl p-8 md:p-12 shadow-2xl border border-amber-100">
+          <div className="relative bg-white/80 backdrop-blur-sm rounded-3xl p-6 sm:p-8 md:p-12 shadow-2xl border border-amber-100">
             {/* Decorative Quotation Marks */}
             <div className="absolute top-4 left-4 text-6xl text-amber-200/50 font-serif leading-none">
               "
@@ -56,7 +60,7 @@ export default function TodaysLight() {
             </div>
 
             <motion.p
-              className="text-2xl md:text-3xl font-serif text-gray-800 leading-relaxed mb-6 relative z-10 italic"
+              className="text-xl sm:text-2xl md:text-3xl font-serif text-gray-800 leading-relaxed mb-6 relative z-10 italic"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3 }}

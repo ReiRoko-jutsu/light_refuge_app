@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Light & Refuge
 
-## Getting Started
+Scripture for hard days, organized by what you're going through. React + Vite frontend, Express API, PostgreSQL database. Works on phones and can be installed to the home screen.
 
-First, run the development server:
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Website: http://localhost:5173
+- API: http://localhost:3001
+- On your phone (same Wi-Fi): open the **Network** address Vite prints, e.g. `http://192.168.x.x:5173`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+On first start the server creates the database and tables, loads the starter categories and verses from `lib/data.ts`, and creates the admin account.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Production (one port, best for phones)
 
-## Learn More
+```bash
+npm run build
+npm start
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open `http://<this-PC-IP>:3001` on your phone. In Chrome (Android), choose **Install app**. In Safari (iPhone), choose **Share → Add to Home Screen**.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+> If your phone can't connect, allow Node.js through Windows Firewall on private networks.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Database
 
-## Deploy on Vercel
+Settings live in `.env` (see `.env.example`):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection, e.g. `postgres://postgres:PASSWORD@localhost:5432/light_refuge`. The database is created if missing. Leave it unset to use the embedded PGlite database in `./data` (no install needed). |
+| `PORT` | API port (default 3001) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | First admin account, used only when no admin exists yet |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tables: `categories`, `verses`, `landing_content`, `admins`, `sessions`, `page_views`.
+
+## Admin
+
+Click **Login** in the top bar. The dashboard has five tabs:
+
+- **Dashboard**: verse and category totals, page views, and the most visited categories
+- **Categories / Verses**: add, edit, hide, or delete content (changes go live immediately)
+- **Landing Page**: edit the home page text
+- **Settings & Admins**: change your password, create or remove admin accounts, and export or import a JSON backup
+
+You can also create an admin (or reset a forgotten password) from the terminal:
+
+```bash
+npm run create-admin -- you@example.com "your-password"
+```
+
+## Project layout
+
+```
+server/index.js      Express API (public + admin routes, serves dist/ in production)
+server/db.js         Connection, schema, seeding, password hashing
+src/App.tsx          Pages and admin dashboard
+src/api.ts           Frontend API client
+src/context/         Scripture data provider (falls back to bundled verses when offline)
+public/              PWA manifest, icon, service worker
+lib/data.ts          Starter content (seeded into the database)
+_unused/             Old Supabase/router code that the app no longer uses
+```

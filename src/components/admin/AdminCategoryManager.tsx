@@ -1,15 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Edit2, Trash2, Search, Save, X, Download, Upload } from 'lucide-react';
-import {
-  getAllCategories,
-  addCategory,
-  updateCategory,
-  deleteCategory,
-  Category,
-  exportData,
-  importData,
-} from '../../utils/localStorage';
+import { api, Category, downloadBackup, importBackupFile } from '../../api';
 
 interface AdminCategoryManagerProps {
   onDataChange?: () => void;
@@ -44,8 +36,14 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
     loadCategories();
   }, []);
 
-  const loadCategories = () => {
-    setCategories(getAllCategories());
+  const [saving, setSaving] = useState(false);
+
+  const loadCategories = async () => {
+    try {
+      setCategories(await api.listCategories());
+    } catch (error) {
+      showNotification('error', error instanceof Error ? error.message : 'Failed to load categories');
+    }
   };
 
   const showNotification = (type: 'success' | 'error', message: string) => {
@@ -91,35 +89,38 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!formData.name.trim()) {
       showNotification('error', 'Category name is required');
       return;
     }
 
+    setSaving(true);
     try {
       if (editingCategory) {
-        updateCategory(editingCategory.id, formData);
+        await api.updateCategory(editingCategory.id, formData);
         showNotification('success', 'Category updated successfully');
       } else {
-        addCategory(formData);
+        await api.addCategory(formData);
         showNotification('success', 'Category added successfully');
       }
-      loadCategories();
+      await loadCategories();
       handleCloseForm();
       onDataChange?.();
     } catch (error) {
       showNotification('error', error instanceof Error ? error.message : 'Failed to save category');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     try {
-      deleteCategory(id);
-      showNotification('success', 'Category deleted successfully');
-      loadCategories();
+      await api.deleteCategory(id);
+      showNotification('success', 'Category and its verses deleted');
+      await loadCategories();
       setDeleteConfirm(null);
       onDataChange?.();
     } catch (error) {
@@ -127,41 +128,27 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
-      const data = exportData();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `bible-data-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await downloadBackup();
       showNotification('success', 'Data exported successfully');
     } catch (error) {
-      showNotification('error', 'Failed to export data');
+      showNotification('error', error instanceof Error ? error.message : 'Failed to export data');
     }
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const data = JSON.parse(event.target?.result as string);
-        importData(data);
-        showNotification('success', 'Data imported successfully');
-        loadCategories();
-      } catch (error) {
-        showNotification('error', 'Failed to import data. Invalid file format.');
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    try {
+      const r = await importBackupFile(file);
+      showNotification('success', `Imported ${r.categories} categories and ${r.verses} verses`);
+      await loadCategories();
+      onDataChange?.();
+    } catch (error) {
+      showNotification('error', error instanceof Error ? error.message : 'Failed to import data');
+    }
   };
 
   const filteredCategories = categories.filter(cat =>
@@ -177,7 +164,7 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
           <h2 className="text-2xl sm:text-3xl font-bold text-gray-800">Category Management</h2>
           <p className="text-gray-600 mt-1">Manage scripture categories</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 w-full sm:w-auto">
           <button
             onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm sm:text-base"
@@ -192,7 +179,7 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
           </label>
           <button
             onClick={() => handleOpenForm()}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors text-sm sm:text-base"
+            className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors text-sm sm:text-base"
           >
             <Plus className="w-4 h-4" />
             <span>Add Category</span>
@@ -252,7 +239,8 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
                 </div>
               </div>
             </div>
-            <p className="text-gray-600 text-sm mb-4 line-clamp-2">{category.description}</p>
+            <p className="text-gray-600 text-sm mb-2 line-clamp-2">{category.description}</p>
+            <p className="text-xs text-gray-500 mb-4">{category.verseCount ?? 0} verse{category.verseCount === 1 ? '' : 's'}</p>
             <div className="flex gap-2">
               <button
                 onClick={() => handleOpenForm(category)}
@@ -352,7 +340,7 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
                     type="text"
                     value={formData.icon}
                     onChange={(e) => setFormData({ ...formData, icon: e.target.value })}
-                    maxLength={2}
+                    maxLength={8}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent text-2xl text-center"
                     placeholder="📖"
                   />
@@ -398,10 +386,11 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors flex items-center justify-center gap-2"
+                  disabled={saving}
+                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
-                  {editingCategory ? 'Update Category' : 'Add Category'}
+                  {saving ? 'Saving…' : editingCategory ? 'Update Category' : 'Add Category'}
                 </button>
               </div>
             </form>
@@ -419,7 +408,7 @@ export default function AdminCategoryManager({ onDataChange }: AdminCategoryMana
           >
             <h3 className="text-xl font-bold text-gray-800 mb-2">Confirm Delete</h3>
             <p className="text-gray-600 mb-6">
-              Are you sure you want to delete this category? This action cannot be undone.
+              Are you sure you want to delete this category? All of its verses will be deleted too. This action cannot be undone.
             </p>
             <div className="flex gap-3">
               <button

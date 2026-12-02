@@ -1,16 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Edit2, Trash2, Search, Save, X, Download, Upload } from 'lucide-react';
-import {
-  getAllVerses,
-  addVerse,
-  updateVerse,
-  deleteVerse,
-  getAllCategories,
-  Verse,
-  exportData,
-  importData,
-} from '../../utils/localStorage';
+import { api, Verse, Category, downloadBackup, importBackupFile } from '../../api';
 
 const BIBLE_BOOKS = [
   'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
@@ -31,7 +22,9 @@ interface AdminVerseManagerProps {
 
 export default function AdminVerseManager({ onDataChange }: AdminVerseManagerProps = {}) {
   const [verses, setVerses] = useState<Verse[]>([]);
-  const [categories, setCategories] = useState(getAllCategories());
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [keepReference, setKeepReference] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -56,12 +49,18 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
     loadCategories();
   }, []);
 
-  const loadVerses = () => {
-    setVerses(getAllVerses());
+  const loadVerses = async () => {
+    try {
+      setVerses(await api.listVerses());
+    } catch (error) {
+      showNotification('error', error instanceof Error ? error.message : 'Failed to load verses');
+    }
   };
 
-  const loadCategories = () => {
-    setCategories(getAllCategories());
+  const loadCategories = async () => {
+    try {
+      setCategories(await api.listCategories());
+    } catch { /* shown by loadVerses */ }
   };
 
   const showNotification = (type: 'success' | 'error', message: string) => {
@@ -72,6 +71,8 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
   const handleOpenForm = (verse?: Verse) => {
     if (verse) {
       setEditingVerse(verse);
+      // Ranges like "Matthew 6:7-8" can't be rebuilt from book/chapter/verse, so keep them unless those change
+      setKeepReference(verse.reference !== `${verse.book} ${verse.chapter}:${verse.verse}` ? verse.reference : null);
       setFormData({
         book: verse.book,
         chapter: verse.chapter,
@@ -84,6 +85,7 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
       });
     } else {
       setEditingVerse(null);
+      setKeepReference(null);
       setFormData({
         book: 'John',
         chapter: 1,
@@ -117,7 +119,7 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
     return `${book} ${chapter}:${verse}`;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!formData.text.trim()) {
@@ -133,11 +135,16 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
       return;
     }
 
+    setSaving(true);
     try {
-      const reference = generateReference(formData.book, formData.chapter, formData.verse);
-      
+      const unchangedLocation = editingVerse && editingVerse.book === formData.book &&
+        editingVerse.chapter === formData.chapter && editingVerse.verse === formData.verse;
+      const reference = unchangedLocation && keepReference
+        ? keepReference
+        : generateReference(formData.book, formData.chapter, formData.verse);
+
       if (editingVerse) {
-        updateVerse(editingVerse.id, {
+        await api.updateVerse(editingVerse.id, {
           book: formData.book,
           chapter: formData.chapter,
           verse: formData.verse,
@@ -150,7 +157,7 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
         });
         showNotification('success', 'Verse updated successfully');
       } else {
-        addVerse({
+        await api.addVerse({
           book: formData.book,
           chapter: formData.chapter,
           verse: formData.verse,
@@ -163,19 +170,21 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
         });
         showNotification('success', 'Verse added successfully');
       }
-      loadVerses();
+      await loadVerses();
       handleCloseForm();
       onDataChange?.();
     } catch (error) {
       showNotification('error', error instanceof Error ? error.message : 'Failed to save verse');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     try {
-      deleteVerse(id);
+      await api.deleteVerse(id);
       showNotification('success', 'Verse deleted successfully');
-      loadVerses();
+      await loadVerses();
       setDeleteConfirm(null);
       onDataChange?.();
     } catch (error) {
@@ -183,42 +192,27 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
-      const data = exportData();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `bible-data-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      await downloadBackup();
       showNotification('success', 'Data exported successfully');
     } catch (error) {
-      showNotification('error', 'Failed to export data');
+      showNotification('error', error instanceof Error ? error.message : 'Failed to export data');
     }
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const data = JSON.parse(event.target?.result as string);
-        importData(data);
-        showNotification('success', 'Data imported successfully');
-        loadVerses();
-        loadCategories();
-      } catch (error) {
-        showNotification('error', 'Failed to import data. Invalid file format.');
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+    try {
+      const r = await importBackupFile(file);
+      showNotification('success', `Imported ${r.categories} categories and ${r.verses} verses`);
+      await Promise.all([loadVerses(), loadCategories()]);
+      onDataChange?.();
+    } catch (error) {
+      showNotification('error', error instanceof Error ? error.message : 'Failed to import data');
+    }
   };
 
   const filteredVerses = verses.filter(verse => {
@@ -314,7 +308,36 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
 
       {/* Verses List */}
       <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Phone: cards */}
+        <ul className="md:hidden divide-y divide-gray-200">
+          {paginatedVerses.map((verse) => (
+            <li key={verse.id} className={`p-4 ${verse.isActive === false ? 'opacity-60' : ''}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-amber-600">{verse.reference}</span>
+                    {verse.isActive === false && (
+                      <span className="px-1.5 py-0.5 text-xs font-medium bg-gray-200 text-gray-600 rounded">Inactive</span>
+                    )}
+                  </div>
+                  <span className="inline-block mt-1 px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 rounded-full">{verse.category}</span>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <button onClick={() => handleOpenForm(verse)} className="p-2.5 text-amber-600 hover:bg-amber-50 rounded-lg" aria-label="Edit">
+                    <Edit2 className="w-5 h-5" />
+                  </button>
+                  <button onClick={() => setDeleteConfirm(verse.id)} className="p-2.5 text-rose-600 hover:bg-rose-50 rounded-lg" aria-label="Delete">
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+              <p className="mt-2 text-sm text-gray-800 line-clamp-3">{verse.text}</p>
+            </li>
+          ))}
+        </ul>
+
+        {/* Tablet/desktop: table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
@@ -382,7 +405,7 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+          <div className="px-4 py-3 border-t border-gray-200 flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="text-sm text-gray-600">
               Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredVerses.length)} of {filteredVerses.length} verses
             </div>
@@ -569,7 +592,8 @@ export default function AdminVerseManager({ onDataChange }: AdminVerseManagerPro
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors flex items-center justify-center gap-2"
+                  disabled={saving}
+                  className="flex-1 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-lg hover:from-amber-600 hover:to-orange-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
                   {editingVerse ? 'Update Verse' : 'Add Verse'}
