@@ -64,6 +64,7 @@ function Navbar({ currentPath, setCurrentPath }: { currentPath: string; setCurre
             </button>
 
             <div className="flex items-center gap-1 sm:gap-2">
+              {/* Desktop/tablet: links in the top bar (phones use the bottom bar below) */}
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentPath === item.path;
@@ -72,7 +73,7 @@ function Navbar({ currentPath, setCurrentPath }: { currentPath: string; setCurre
                   <button
                     key={item.path}
                     onClick={() => setCurrentPath(item.path)}
-                    className={`relative flex items-center gap-1 sm:gap-2 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm md:text-base font-medium transition-all duration-200 ${
+                    className={`relative hidden sm:flex items-center gap-1 sm:gap-2 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm md:text-base font-medium transition-all duration-200 ${
                       isActive
                         ? 'text-amber-600 bg-amber-50 shadow-sm'
                         : 'text-gray-700 hover:text-amber-600 hover:bg-amber-50/50'
@@ -84,7 +85,7 @@ function Navbar({ currentPath, setCurrentPath }: { currentPath: string; setCurre
                 );
               })}
               
-              <div className="ml-1 sm:ml-2 pl-1 sm:pl-2 border-l border-gray-200 flex items-center gap-1 sm:gap-2">
+              <div className="sm:ml-2 sm:pl-2 sm:border-l border-gray-200 flex items-center gap-1 sm:gap-2">
                 {isAuthenticated ? (
                   <>
                     <button
@@ -117,6 +118,34 @@ function Navbar({ currentPath, setCurrentPath }: { currentPath: string; setCurre
               </div>
             </div>
           </div>
+        </div>
+      </nav>
+
+      {/* Phones: bottom tab bar (Home, Scriptures, Bible, Saved) so nothing is squeezed at the top */}
+      <nav
+        className="sm:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-lg border-t border-gray-200"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="grid grid-cols-4">
+          {navItems.filter((i) => i.path !== '/stories').map((item) => {
+            const Icon = item.icon;
+            const isActive = currentPath === item.path;
+            return (
+              <button
+                key={item.path}
+                onClick={() => setCurrentPath(item.path)}
+                aria-label={item.label}
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors ${
+                  isActive ? 'text-amber-600' : 'text-gray-500'
+                }`}
+              >
+                <span className={`px-4 py-1 rounded-full ${isActive ? 'bg-amber-100' : ''}`}>
+                  <Icon className="w-5 h-5" />
+                </span>
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -436,6 +465,11 @@ function LandingPage({ setCurrentPath }: { setCurrentPath: (path: string) => voi
             <p className="text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto">{content.storiesSubtitle}</p>
           </motion.div>
           <StoryCards go={setCurrentPath} />
+          <div className="text-center mt-8">
+            <button onClick={() => setCurrentPath('/stories')} className="inline-flex items-center gap-2 text-amber-700 font-semibold">
+              See all stories <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </section>
 
@@ -514,7 +548,7 @@ function LandingPage({ setCurrentPath }: { setCurrentPath: (path: string) => voi
         </div>
       </section>
 
-      <motion.div className="fixed bottom-6 right-6 z-50" initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 1 }}>
+      <motion.div className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40" initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 1 }}>
         <motion.button
           onClick={() => setCurrentPath('/content')}
           whileHover={{ scale: 1.05 }}
@@ -1192,7 +1226,7 @@ function AppShell() {
 
   return (
     <AuthContext.Provider value={{ isAuthenticated: !!email, email, login, logout }}>
-      <div className="flex flex-col min-h-screen bg-gray-50">
+      <div className="flex flex-col min-h-screen bg-gray-50 pb-16 sm:pb-0">
         <Navbar currentPath={navPath} setCurrentPath={setCurrentPath} />
         <main className="flex-grow">
           {renderPage()}
