@@ -55,7 +55,7 @@ function Navbar({ currentPath, setCurrentPath }: { currentPath: string; setCurre
               className="flex items-center gap-1 sm:gap-2 group"
             >
               <div className="transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110">
-                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-amber-600" />
+                <img src="/icon.svg" alt="" className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg" />
               </div>
               <span className="text-sm sm:text-base md:text-lg lg:text-xl font-serif font-semibold text-gray-800 group-hover:text-amber-600 transition-colors">
                 <span className="navbar-logo-full">Light & Refuge</span>

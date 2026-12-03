@@ -5,6 +5,9 @@ on:
     branches: [ master, main ]
   workflow_dispatch:
 
+permissions:
+  contents: write   # lets the workflow publish the APK to a GitHub Release
+
 jobs:
   build:
     name: Build & Package APK
@@ -31,11 +34,11 @@ jobs:
 
       # The app talks to your API server over Tailscale.
       # Set repo variable TAILSCALE_API_URL (Settings > Secrets and variables > Actions > Variables),
-      # e.g. http://100.64.1.2:3001 or http://my-pc.tailnet-name.ts.net:3001
+      # Comma-separate several addresses to try in order. Default: MagicDNS name, then Tailscale IP.
       - name: Build web app (React + Vite)
         run: npm run build
         env:
-          VITE_API_BASE: ${{ vars.TAILSCALE_API_URL || 'http://100.90.213.72:3001' }}
+          VITE_API_BASE: ${{ vars.TAILSCALE_API_URL || 'http://desktop-9gg30om.tail817f0f.ts.net:3001,http://100.90.213.72:3001' }}
 
       - name: Sync Capacitor Android
         run: npx cap sync android
@@ -54,3 +57,12 @@ jobs:
           name: light-refuge-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # A stable download link for the newest APK: Releases > "Latest APK"
+      - name: Publish APK to the "latest-apk" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk light-refuge.apk
+          gh release delete latest-apk --cleanup-tag --yes || true
+          gh release create latest-apk light-refuge.apk             --title "Latest APK"             --notes "Debug build of commit ${GITHUB_SHA::7}. Install on Android (allow unknown sources) and keep Tailscale connected."

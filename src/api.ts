@@ -90,23 +90,29 @@ export class ApiError extends Error {
 /** Fired when the server rejects our token, so the app can drop back to guest mode. */
 export const AUTH_EXPIRED_EVENT = 'lr:auth-expired';
 
-// In the Android app (Capacitor) the web bundle is local, so API calls go to the server
-// reachable over Tailscale. Set VITE_API_BASE at build time, e.g. http://100.x.y.z:3001
-const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/+$/, '');
+// In the Android app (Capacitor) the web bundle is local, so API calls go to the server reachable
+// over Tailscale. VITE_API_BASE may list several addresses separated by commas (e.g. the MagicDNS
+// name first, then the Tailscale IP). If one can't be reached the next is tried and remembered.
+const API_BASES = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '')
+  .split(',').map((b) => b.trim().replace(/\/+$/, '')).filter(Boolean);
+let baseIdx = 0;
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const url = API_BASE + path;
+  const url = path;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = session.token;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  let res: Response;
-  try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
-    throw new ApiError(0, 'Cannot reach the server. Check your connection.');
+  let res: Response | undefined;
+  for (let tries = 0; tries < Math.max(1, API_BASES.length) && !res; tries++) {
+    try {
+      res = await fetch((API_BASES[baseIdx] ?? '') + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch {
+      if (API_BASES.length > 1) baseIdx = (baseIdx + 1) % API_BASES.length; // try the next address
+    }
   }
+  if (!res) throw new ApiError(0, 'Cannot reach the server. Check your connection.');
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
