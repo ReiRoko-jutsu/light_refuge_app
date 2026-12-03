@@ -430,17 +430,22 @@ admin.post('/import', wrap(async (req, res) => {
   res.json(result);
 }));
 
-registerBible(app, admin, { wrap, HttpError, str, toVerse, VERSE_SELECT });
+registerBible(app, admin, { wrap, HttpError, str, toVerse });
 
 app.use('/api/admin', admin);
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
 // ---------- Serve the built frontend (npm run build) ----------
 const dist = path.join(__dirname, '..', 'dist');
-if (fs.existsSync(path.join(dist, 'index.html'))) {
-  app.use(express.static(dist, { index: false, maxAge: '1h' }));
-  app.get(/.*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
-}
+app.use(express.static(dist, { index: false, maxAge: '1h' }));
+app.get(/.*/, (_req, res) => {
+  const index = path.join(dist, 'index.html');
+  // Checked per request, so a missing or mid-rebuild build never surfaces a raw file error
+  if (!fs.existsSync(index)) {
+    return res.status(503).type('text/plain').send('The app has not been built yet. Run "npm run build" and refresh this page.');
+  }
+  res.sendFile(index);
+});
 
 // ---------- Errors ----------
 app.use((err, _req, res, _next) => {

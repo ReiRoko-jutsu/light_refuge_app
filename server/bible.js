@@ -131,7 +131,7 @@ const toReflection = (r) => ({ id: String(r.id), type: r.target_type, ref: r.tar
 const TARGET_TYPES = new Set(['verse', 'story', 'bible']);
 const isoDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
-export function registerBible(app, admin, { wrap, HttpError, str, toVerse, VERSE_SELECT }) {
+export function registerBible(app, admin, { wrap, HttpError, str, toVerse }) {
   // ---------- Public ----------
   app.get('/api/stories', wrap(async (_req, res) => {
     const { rows } = await query('select * from stories where is_active order by sort_order, created_at');
